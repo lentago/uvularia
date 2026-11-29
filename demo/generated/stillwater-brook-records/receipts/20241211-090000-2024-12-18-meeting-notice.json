@@ -9,11 +9,11 @@
     "changed": [],
     "retracted": []
   },
-  "run_url": "https://github.com/stillwater-brook/stillwater-brook-records/actions/runs/1014",
+  "run_url": "https://github.com/stillwater-brook/stillwater-brook-records/actions/runs/1015",
   "standing": {
     "amber": 0,
-    "green": 2,
-    "no_data": 1,
+    "green": 3,
+    "no_data": 0,
     "red": 1
   }
 }
