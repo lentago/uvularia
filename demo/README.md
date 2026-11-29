@@ -62,9 +62,12 @@ currently **2026-10-03T12:00:00Z**. The seed and the evaluation both read it:
 - `core/evaluate.py` evaluates the board at that same instant, both inside the
   seed (the committed `standing.json`) and in CI (`--now "$(python3 demo/seed.py --print-asof)"`).
 
-Because they share one value, no record can be published after the instant the
-board is evaluated at, and the committed output never depends on the day the
-seed or CI happens to run. `python3 demo/seed.py` with no arguments reproduces
+Because they share one value, the committed output never depends on the day
+the seed or CI happens to run, and at the committed as-of no record is stamped
+after the instant the board is evaluated at (a test checks exactly that). The
+annual reports follow the as-of; the seed's other records are written at fixed
+dates, so an as-of earlier than the latest of them would not keep that
+property. `python3 demo/seed.py` with no arguments reproduces
 `generated/` exactly. The tests pass other dates to the seed and write into a
 temporary directory; they never touch `generated/`.
 
@@ -92,8 +95,8 @@ The date is 2026-10-03 on purpose. `generated/` is a fixture, and it has to
 show a red, an amber and a green so the board's three states are all
 exercised. `demo.yml` and `tests/` require that. At this date it does.
 
-This seed does not feed the published demo. The public demo vault
-(`lentago/uvularia-demo-records`) was seeded once by hand and has since run on
+This seed does not feed the published demo. The public demo vault lives in
+its own records repository, which was seeded once by hand and has since run on
 its own intake; none of its workflows reads `generated/`. Moving the as-of here
 changes the fixture, not the public board.
 
