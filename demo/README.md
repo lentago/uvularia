@@ -56,7 +56,7 @@ makes the one-file rename trustworthy.
 
 The demo has one "as of" instant: `ASOF` near the top of
 [`seed.py`](seed.py), printed by `python3 demo/seed.py --print-asof`. It is
-currently **2026-11-29T12:00:00Z**. The seed and the evaluation both read it:
+currently **2026-10-03T12:00:00Z**. The seed and the evaluation both read it:
 
 - the seed writes the records that exist by that date, and
 - `core/evaluate.py` evaluates the board at that same instant, both inside the
@@ -75,21 +75,27 @@ and receipts and never removes or renumbers one already written
 (invariant 3 in [CLAUDE.md](../CLAUDE.md)). Every other seeded record has a fixed
 date.
 
-As of 2026-11-29 the board shows, against the Massachusetts obligations pack:
+As of 2026-10-03 the board shows, against the Massachusetts obligations pack:
 
-- **red** — meeting notices: the most recent board-meeting notice was posted
+- **red**: meeting notices. The most recent board-meeting notice was posted
   the day before the meeting, inside the 48-hour window. Two notices in the
   history are late on purpose (see `LATE_NOTICE_INDICES` in `seed.py`); the
   most recent one is why the current row is red.
-- **red** — the annual charity (Form PC) filing: the seed's Form PC filings
-  are for 2024 and 2025, and the next one was due on 2026-10-08.
-- **green** — the annual report (the 2026 report, posted 2026-11-01) and the
-  most recent minutes.
+- **amber**: the annual charity (Form PC) filing. The seed's Form PC filings
+  are for 2024 and 2025, and the next falls due on 2026-10-08, five days after
+  the as-of and inside the seven-day warning window.
+- **green**: the annual report (the 2025 report; the 2026 report is not due
+  until 2026-11-01, so it is not generated at this date) and the most recent
+  minutes.
 
-There is no amber at this date: nothing in the seed falls due within seven days
-of it. `demo.yml` and `tests/` require an amber, so both fail at this as-of.
-That conflict is recorded on [PR #149](https://github.com/lentago/uvularia/pull/149)
-and is not settled here.
+The date is 2026-10-03 on purpose. `generated/` is a fixture, and it has to
+show a red, an amber and a green so the board's three states are all
+exercised. `demo.yml` and `tests/` require that. At this date it does.
+
+This seed does not feed the published demo. The public demo vault
+(`lentago/uvularia-demo-records`) was seeded once by hand and has since run on
+its own intake; none of its workflows reads `generated/`. Moving the as-of here
+changes the fixture, not the public board.
 
 ### Moving the as-of forward
 
@@ -102,6 +108,11 @@ and is not settled here.
 1. Change `ASOF` in [`seed.py`](seed.py).
 2. Run `python3 demo/seed.py`.
 3. Commit both in one pull request.
+
+The new date needs a deadline that falls inside the seven-day warning window
+near it. Without one the board loses its amber, and `demo.yml` and
+`test_board_has_a_red_and_an_amber` fail. Check the board summary the seed
+prints before you commit.
 
 A real vault is evaluated at real "now"; the pin is only so the demonstration
 stays still. The receipts under `generated/.../receipts/` each carry the board

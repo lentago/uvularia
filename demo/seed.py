@@ -64,7 +64,7 @@ from check_examples import validate as schema_validate  # noqa: E402
 # CI runs on. demo.yml reads it with `--print-asof`. Moving the demo forward is
 # one edit here and one re-run; see demo/README.md. A real client evaluates at
 # real "now".
-ASOF = datetime(2026, 11, 29, 12, 0, 0, tzinfo=timezone.utc)
+ASOF = datetime(2026, 10, 3, 12, 0, 0, tzinfo=timezone.utc)
 WARN_DAYS = 7
 DEFAULT_SEED = 1781
 
