@@ -1,8 +1,8 @@
 # demo — the demonstration client
 
 This directory is a working demonstration of the records product: a fictional
-land trust with two years of public records, a validator that passes on them,
-and a compliance board that shows an honest mix of green, amber, and red. It
+land trust with public records from 2024 onward, a validator that passes on
+them, and a compliance board that shows an honest mix of states. It
 exists so the board, the receipts, and (later) the Ask box have something real
 to run against, and so anyone can fork a realistic vault as a reference.
 
@@ -17,7 +17,7 @@ for why the demo is generated rather than hand-written.
 |---|---|
 | `org.yaml` | The **only** place the demo's identity lives: name, short name, domain, contact, accent colour, and an SVG logo. |
 | `templates/` | The record templates. Tokens like `{{ org_name }}` are filled in at generation time; the identity never appears literally here. |
-| `seed.py` | Reads `org.yaml`, renders the templates, and writes the vault under `generated/`. Standard library only; deterministic. |
+| `seed.py` | Reads `org.yaml`, renders the templates, and writes the vault under `generated/` as of the one pinned date, `ASOF`. Standard library only; deterministic. |
 | `generated/` | The generated vault, committed so it is browsable and so CI can diff it. In the same layout a real vault uses. |
 | `check_name_leak.py` | Fails if the identity appears anywhere it should not. |
 | `tests/` | Behavioural tests, including a fixture that proves the name-leak guard can fail. |
@@ -52,20 +52,56 @@ That is the whole rename. Nothing else in the repository carries the identity,
 and CI (`demo/check_name_leak.py`) fails if anything ever does — which is what
 makes the one-file rename trustworthy.
 
-## The board is a fixed snapshot
+## The board is a fixed snapshot, as of one date
 
-The demo is evaluated as of a pinned instant (`python3 demo/seed.py --print-asof`),
-not the calendar day CI happens to run on, so the board is reproducible. As of
-that instant the board shows, against the Massachusetts obligations pack:
+The demo has one "as of" instant: `ASOF` near the top of
+[`seed.py`](seed.py), printed by `python3 demo/seed.py --print-asof`. It is
+currently **2026-11-29T12:00:00Z**. The seed and the evaluation both read it:
 
-- **red** — the most recent board-meeting notice was posted the day before the
-  meeting, inside the 48-hour window. Two notices in the history are late on
-  purpose (see `LATE_NOTICE_INDICES` in `seed.py`); the most recent one is why
-  the current row is red.
-- **amber** — the annual charity (Form PC) filing comes due within the warning
-  window of the pinned instant.
-- **green** — the annual report to the Secretary and the most recent minutes
-  were posted on time.
+- the seed writes the records that exist by that date, and
+- `core/evaluate.py` evaluates the board at that same instant, both inside the
+  seed (the committed `standing.json`) and in CI (`--now "$(python3 demo/seed.py --print-asof)"`).
+
+Because they share one value, no record can be published after the instant the
+board is evaluated at, and the committed output never depends on the day the
+seed or CI happens to run. `python3 demo/seed.py` with no arguments reproduces
+`generated/` exactly. The tests pass other dates to the seed and write into a
+temporary directory; they never touch `generated/`.
+
+The annual reports to the Secretary of the Commonwealth follow the as-of date.
+The seed writes one for every year from 2024 to the newest one due by
+`ASOF` (effective 1 November). History only grows: a later as-of adds reports
+and receipts and never removes or renumbers one already written
+(invariant 3 in [CLAUDE.md](../CLAUDE.md)). Every other seeded record has a fixed
+date.
+
+As of 2026-11-29 the board shows, against the Massachusetts obligations pack:
+
+- **red** — meeting notices: the most recent board-meeting notice was posted
+  the day before the meeting, inside the 48-hour window. Two notices in the
+  history are late on purpose (see `LATE_NOTICE_INDICES` in `seed.py`); the
+  most recent one is why the current row is red.
+- **red** — the annual charity (Form PC) filing: the seed's Form PC filings
+  are for 2024 and 2025, and the next one was due on 2026-10-08.
+- **green** — the annual report (the 2026 report, posted 2026-11-01) and the
+  most recent minutes.
+
+There is no amber at this date: nothing in the seed falls due within seven days
+of it. `demo.yml` and `tests/` require an amber, so both fail at this as-of.
+That conflict is recorded on [PR #149](https://github.com/lentago/uvularia/pull/149)
+and is not settled here.
+
+### Moving the as-of forward
+
+> **What:** bring the demo up to a newer date. **Why:** so the annual reports
+> keep pace with the calendar. **How long:** a minute. **How you know it
+> worked:** the seed prints the new date in its board summary, the tests pass,
+> and `git diff --stat -- demo/generated` shows only new files plus `index.md`,
+> `library/manifest.json` and `standing.json`.
+
+1. Change `ASOF` in [`seed.py`](seed.py).
+2. Run `python3 demo/seed.py`.
+3. Commit both in one pull request.
 
 A real vault is evaluated at real "now"; the pin is only so the demonstration
 stays still. The receipts under `generated/.../receipts/` each carry the board
