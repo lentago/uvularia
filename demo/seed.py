@@ -483,9 +483,24 @@ def build_governance(vault):
     )
 
 
-def build_filings_and_reports(vault):
+def annual_report_years(today):
+    """The two report years the seed writes: (previous, newest).
+
+    Annual reports are effective on 1 November and the obligation's cadence is
+    twelve months, so the newest report is the latest 1 November on or before
+    `today`. Its next deadline is then always in the future, and the report
+    before it is the history. Before 1 November the newest is last year's.
+    """
+    newest = today.year if (today.month, today.day) >= (11, 1) else today.year - 1
+    return newest - 1, newest
+
+
+def build_filings_and_reports(vault, today=None):
+    # `today` is injectable for tests; the default is the day the seed runs.
+    today = today or datetime.now(timezone.utc).date()
     # ----- annual reports to the Secretary of the Commonwealth (cadence 12mo) ----- #
-    for year, fy_end in ((2024, "June 30, 2024"), (2025, "June 30, 2025")):
+    for year in annual_report_years(today):
+        fy_end = f"June 30, {year}"
         eff = date(year, 11, 1)
         vault.add(
             "report",
@@ -873,14 +888,14 @@ the layout matches a real vault.
 # Entry point.                                                                 #
 # --------------------------------------------------------------------------- #
 
-def generate(seed=DEFAULT_SEED):
+def generate(seed=DEFAULT_SEED, today=None):
     org = load_org(DEMO_DIR / "org.yaml")
     vault_root = GENERATED_DIR / f"{slugify(org['short_name'])}-records"
     rng = random.Random(seed)
     vault = Vault(org, rng)
     build_governance(vault)
     build_meetings(vault)
-    build_filings_and_reports(vault)
+    build_filings_and_reports(vault, today)
     build_announcements(vault)
     build_faqs(vault)
     rows = write_vault(vault, vault_root)
@@ -896,6 +911,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Generate the demonstration vault.")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED,
                         help=f"deterministic flavour seed (default: {DEFAULT_SEED})")
+    parser.add_argument("--today", type=date.fromisoformat, default=None,
+                        help="the date the annual-report years are derived from "
+                             "(default: today, UTC)")
     parser.add_argument("--print-vault-path", action="store_true",
                         help="print the generated vault root and exit (generate nothing)")
     parser.add_argument("--print-asof", action="store_true",
@@ -909,7 +927,7 @@ def main(argv=None):
         print(vault_path().as_posix())
         return 0
 
-    vault_root, rows = generate(args.seed)
+    vault_root, rows = generate(args.seed, args.today)
     counts = {"green": 0, "amber": 0, "red": 0, "no-data": 0}
     for row in rows:
         counts[row["state"]] += 1

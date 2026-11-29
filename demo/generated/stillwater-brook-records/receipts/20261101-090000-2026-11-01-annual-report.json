@@ -1,0 +1,19 @@
+{
+  "commit": "bca19be965",
+  "digest": "bca19be965292acefb14b5c5c1b49772d34de04532a7d7c707c24758d03195b9",
+  "published_at": "2026-11-01T09:00:00Z",
+  "records": {
+    "added": [
+      "2026-11-01-annual-report"
+    ],
+    "changed": [],
+    "retracted": []
+  },
+  "run_url": "https://github.com/stillwater-brook/stillwater-brook-records/actions/runs/1100",
+  "standing": {
+    "amber": 0,
+    "green": 2,
+    "no_data": 0,
+    "red": 2
+  }
+}

@@ -12,6 +12,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +64,64 @@ class SeedTest(unittest.TestCase):
         seed.generate()
         self.assertEqual(before, _tree_digest(self.vault),
                          "regenerating with the same seed must be byte-identical")
+
+
+class _Recorder:
+    """Stands in for the seed's Vault: keeps what the seed adds, writes nothing."""
+
+    def __init__(self):
+        self.added = []
+
+    def add(self, kind, fm, published_at, **kwargs):
+        self.added.append((kind, fm, published_at))
+        self.extras = getattr(self, 'extras', {})
+        self.extras[fm['id']] = kwargs.get('extra')
+
+
+def _report_ids(today):
+    vault = _Recorder()
+    seed.build_filings_and_reports(vault, today)
+    return sorted(fm["id"] for kind, fm, _ in vault.added if kind == "report")
+
+
+class AnnualReportYearsTest(unittest.TestCase):
+    def test_newest_report_is_not_overdue_today(self):
+        # Real clock on purpose: this is the test that fails on the first day a
+        # seed run would leave the demo board red.
+        now = datetime.now(timezone.utc)
+        vault, _rows = seed.generate(today=now.date())
+        rows = core_evaluate.evaluate(vault, now=now, warn_days=seed.WARN_DAYS)
+        row = next(r for r in rows if r["id"] == "ma-corp-annual-report")
+        self.assertNotEqual(row["state"], "red", row)
+        self.assertNotEqual(row["state"], "no-data", row)
+
+    def test_boundary_at_1_november(self):
+        cases = {
+            date(2026, 10, 31): ["2024-11-01-annual-report", "2025-11-01-annual-report"],
+            date(2026, 11, 1): ["2025-11-01-annual-report", "2026-11-01-annual-report"],
+            date(2026, 11, 29): ["2025-11-01-annual-report", "2026-11-01-annual-report"],
+            date(2027, 10, 31): ["2025-11-01-annual-report", "2026-11-01-annual-report"],
+            date(2027, 11, 1): ["2026-11-01-annual-report", "2027-11-01-annual-report"],
+        }
+        for today, expected in cases.items():
+            with self.subTest(today=today.isoformat()):
+                self.assertEqual(_report_ids(today), expected)
+
+    def test_newest_report_is_never_future_dated_or_a_year_stale(self):
+        for today in (date(2026, 1, 1), date(2026, 10, 31), date(2026, 11, 1),
+                      date(2026, 12, 31), date(2028, 2, 29)):
+            with self.subTest(today=today.isoformat()):
+                _prev, newest = seed.annual_report_years(today)
+                self.assertLessEqual(date(newest, 11, 1), today)
+                self.assertGreater(date(newest + 1, 11, 1), today)
+
+    def test_fiscal_year_end_follows_the_report_year(self):
+        vault = _Recorder()
+        seed.build_filings_and_reports(vault, date(2026, 11, 29))
+        self.assertEqual(
+            {k: v["fy_end"] for k, v in vault.extras.items() if k.endswith("annual-report")},
+            {"2025-11-01-annual-report": "June 30, 2025",
+             "2026-11-01-annual-report": "June 30, 2026"})
 
 
 class NameLeakTest(unittest.TestCase):

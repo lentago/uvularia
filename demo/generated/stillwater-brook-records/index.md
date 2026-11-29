@@ -108,8 +108,8 @@ state of the board.
 
 ### Annual reports
 
-- [Annual report 2024](records/report/2024-11-01-annual-report.md)
 - [Annual report 2025](records/report/2025-11-01-annual-report.md)
+- [Annual report 2026](records/report/2026-11-01-annual-report.md)
 
 ### Filings
 
