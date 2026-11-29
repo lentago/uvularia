@@ -8,8 +8,9 @@ renders the record templates in ``demo/templates/`` with those identity fields,
 and writes a complete, browsable records vault under ``demo/generated/`` in the
 same layout a real client's vault uses. Every record it writes validates with
 ``core/validate.py``; the receipts it writes carry server-side publish times
-chosen so that ``core/evaluate.py`` produces an honest board with at least one
-red and one amber against the Massachusetts obligations pack.
+chosen so that ``core/evaluate.py`` produces an honest board against the
+Massachusetts obligations pack. Everything is written as of one pinned instant,
+``ASOF``, which the evaluation of the committed board uses too.
 
 How long. A second or two. It is deterministic: the same ``org.yaml`` and the
 same ``--seed`` always produce byte-identical output, which is how CI can
@@ -21,7 +22,7 @@ checks the board for a red and an amber.
 
     python3 demo/seed.py                 # (re)generate demo/generated/
     python3 demo/seed.py --print-vault-path   # print the vault root, generate nothing
-    python3 demo/seed.py --print-asof         # print the pinned evaluation instant
+    python3 demo/seed.py --print-asof         # print the pinned as-of (seed and evaluation)
     python3 demo/seed.py --seed 1781          # vary the deterministic flavour
 
 A real client never starts from this seed. It is a demonstration and a lab
@@ -56,9 +57,13 @@ import evaluate  # noqa: E402  (path insert must precede the import)
 # importable for the standing.json self-check.
 from check_examples import validate as schema_validate  # noqa: E402
 
-# The demonstration is a fixed snapshot. The board is evaluated as of this
-# instant so it is reproducible regardless of the calendar day CI runs on. A
-# real client evaluates at real "now"; see demo/README.md.
+# The demonstration is a fixed snapshot, and this is its one "as of". The seed
+# writes the records that exist by this instant (the annual reports due by its
+# date) and the board is evaluated at the same instant, so the two can never
+# disagree and the committed output never depends on the calendar day the seed or
+# CI runs on. demo.yml reads it with `--print-asof`. Moving the demo forward is
+# one edit here and one re-run; see demo/README.md. A real client evaluates at
+# real "now".
 ASOF = datetime(2026, 10, 3, 12, 0, 0, tzinfo=timezone.utc)
 WARN_DAYS = 7
 DEFAULT_SEED = 1781
@@ -483,9 +488,28 @@ def build_governance(vault):
     )
 
 
-def build_filings_and_reports(vault):
+# The first annual report in the demo's history. History only grows: every year
+# from this one to the newest report due is written, and none is ever dropped
+# (CLAUDE.md invariant 3).
+FIRST_REPORT_YEAR = 2024
+
+
+def annual_report_years(asof):
+    """Every report year the seed writes as of `asof` (a date), oldest first.
+
+    Annual reports are effective on 1 November and the obligation's cadence is
+    twelve months, so the newest report is the latest 1 November on or before
+    `asof`; its next deadline is then always after `asof`. Before 1 November the
+    newest is last year's. The list always starts at FIRST_REPORT_YEAR.
+    """
+    newest = asof.year if (asof.month, asof.day) >= (11, 1) else asof.year - 1
+    return list(range(FIRST_REPORT_YEAR, newest + 1))
+
+
+def build_filings_and_reports(vault, asof):
     # ----- annual reports to the Secretary of the Commonwealth (cadence 12mo) ----- #
-    for year, fy_end in ((2024, "June 30, 2024"), (2025, "June 30, 2025")):
+    for year in annual_report_years(asof):
+        fy_end = f"June 30, {year}"
         eff = date(year, 11, 1)
         vault.add(
             "report",
@@ -701,9 +725,9 @@ def render_record(vault, rec):
     return render(template, tokens)
 
 
-def write_vault(vault, vault_root):
-    if GENERATED_DIR.exists():
-        shutil.rmtree(GENERATED_DIR)
+def write_vault(vault, vault_root, out_dir, asof):
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
     (vault_root / "records").mkdir(parents=True)
     (vault_root / "obligations").mkdir()
     (vault_root / "receipts").mkdir()
@@ -776,13 +800,17 @@ def write_vault(vault, vault_root):
     (vault_root / "intake" / "README.md").write_text(INTAKE_README, encoding="utf-8")
 
     # standing.json — produced by the core evaluator reading what we just wrote.
-    return write_standing(vault_root)
+    return write_standing(vault_root, asof)
 
 
 def write_receipts(vault, vault_root, obligations):
     ordered = sorted(enumerate(vault.records), key=lambda t: (t[1]["published_at"], t[0]))
     slug = vault_root.name.rsplit("-records", 1)[0]
     receipts_so_far = []
+    # Run numbers are positional in publish order. That keeps every existing
+    # receipt unchanged when the as-of moves forward, because the only records an
+    # as-of adds (new annual reports) publish after everything already there.
+    # demo/tests checks it: a later as-of only adds receipt files.
     for n, (_orig, rec) in enumerate(ordered, start=1001):
         fm = rec["fm"]
         dt = rec["published_at"]
@@ -835,8 +863,8 @@ def render_index(vault):
     return render((TEMPLATES_DIR / "index.md").read_text(encoding="utf-8"), tokens)
 
 
-def write_standing(vault_root):
-    rows = evaluate.evaluate(vault_root, now=ASOF, warn_days=WARN_DAYS)
+def write_standing(vault_root, asof):
+    rows = evaluate.evaluate(vault_root, now=asof, warn_days=WARN_DAYS)
     schema_path = CORE_DIR / "schema" / "standing.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = schema_validate(schema, rows, schema)
@@ -873,17 +901,22 @@ the layout matches a real vault.
 # Entry point.                                                                 #
 # --------------------------------------------------------------------------- #
 
-def generate(seed=DEFAULT_SEED):
+def generate(seed=DEFAULT_SEED, asof=ASOF, out_dir=GENERATED_DIR):
+    """Write the vault under `out_dir` as of `asof` (an aware datetime).
+
+    The defaults reproduce the committed tree. Tests pass another `asof` and a
+    temporary `out_dir`; nothing but the defaults should write demo/generated/.
+    `out_dir` is removed and rewritten."""
     org = load_org(DEMO_DIR / "org.yaml")
-    vault_root = GENERATED_DIR / f"{slugify(org['short_name'])}-records"
+    vault_root = Path(out_dir) / f"{slugify(org['short_name'])}-records"
     rng = random.Random(seed)
     vault = Vault(org, rng)
     build_governance(vault)
     build_meetings(vault)
-    build_filings_and_reports(vault)
+    build_filings_and_reports(vault, asof.date())
     build_announcements(vault)
     build_faqs(vault)
-    rows = write_vault(vault, vault_root)
+    rows = write_vault(vault, vault_root, Path(out_dir), asof)
     return vault_root, rows
 
 
@@ -899,7 +932,7 @@ def main(argv=None):
     parser.add_argument("--print-vault-path", action="store_true",
                         help="print the generated vault root and exit (generate nothing)")
     parser.add_argument("--print-asof", action="store_true",
-                        help="print the pinned evaluation instant and exit")
+                        help="print the pinned as-of instant (seed and evaluation) and exit")
     args = parser.parse_args(argv)
 
     if args.print_asof:
